@@ -36,10 +36,13 @@ public class Health : MonoBehaviour
     public bool IsAlive => currentHealth > 0;
     public bool IsInvincible => isInvincible;
 
+    private Animator animator;
+
     private void Awake()
     {
         currentHealth = maxHealth;
         spriteRenderer = GetComponentInChildren<SpriteRenderer>();
+        animator = GetComponent<Animator>();
 
         if (spriteRenderer != null)
             originalColor = spriteRenderer.color;
@@ -55,6 +58,7 @@ public class Health : MonoBehaviour
         currentHealth = Mathf.Max(0, currentHealth - amount);
         OnHealthChanged?.Invoke(currentHealth, maxHealth);
         OnDamaged?.Invoke();
+        animator.SetTrigger("Hurt");
 
         if (flashOnDamage && spriteRenderer != null)
             StartCoroutine(DamageFlashCoroutine());

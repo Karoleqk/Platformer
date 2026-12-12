@@ -16,6 +16,7 @@ public class PlayerController : MonoBehaviour
 
     public Transform groundCheck;
 
+    private Animator animator;
     private Rigidbody2D rb;
     private Health health;
     private PlayerControls playerControls;
@@ -33,6 +34,7 @@ public class PlayerController : MonoBehaviour
         playerControls = new PlayerControls();
         rb = GetComponent<Rigidbody2D>();
         health = GetComponent<Health>();
+        animator = GetComponent<Animator>();
     }
 
     private void Start()
@@ -73,7 +75,10 @@ public class PlayerController : MonoBehaviour
 
         movement = playerControls.Movement.Move.ReadValue<float>();
 
-        if (playerControls.Movement.Jump.WasPressedThisFrame() && isGrounded) jumpRequested = true;
+        if (playerControls.Movement.Jump.WasPressedThisFrame() && isGrounded)
+        {
+            jumpRequested = true;
+        }
     }
 
     private void FixedUpdate()
@@ -86,16 +91,35 @@ public class PlayerController : MonoBehaviour
     {
         // During knockback stun, do NOT overwrite velocity so the impulse pushes the player freely
         if (isHurtStunned) return;
+        
 
         rb.linearVelocity = new Vector2(movement * moveSpeed, rb.linearVelocity.y);
 
-        if (movement < 0) transform.rotation = Quaternion.Euler(0, 180, 0);
-        else if (movement > 0) transform.rotation = Quaternion.Euler(0, 0, 0);
+        if (movement < 0)
+        {
+            transform.rotation = Quaternion.Euler(0, 180, 0);
+            animator.SetBool("isRunning", true);
+        }
+        else if (movement > 0)
+        {
+            transform.rotation = Quaternion.Euler(0, 0, 0);
+            animator.SetBool("isRunning", true);
+        }
+        else
+        {
+            animator.SetBool("isRunning", false);
+        }
     }
 
     private void HandleVerticalMovement()
     {
-        if (IsAbleToJump()) Jump();
+        if (IsAbleToJump())
+        {
+            Jump();
+        }
+
+        if (isGrounded) animator.SetBool("Jump", false);
+        else animator.SetBool("Jump", true);
     }
 
     private bool IsAbleToJump()
@@ -147,5 +171,10 @@ public class PlayerController : MonoBehaviour
         yield return new WaitForSeconds(hurtStunDuration);
 
         isHurtStunned = false;
+    }
+
+    private void onHurtAnimationEnd()
+    {
+        animator.SetBool("isHurt", false);
     }
 }

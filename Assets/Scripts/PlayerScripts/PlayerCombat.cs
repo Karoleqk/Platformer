@@ -30,7 +30,7 @@ public class PlayerCombat : MonoBehaviour
     private InputAction attackAction;
     private bool canAttack = true;
     private float lastAttackInputTime = -999f;
-    private PlayerAnimator playerAnimator;
+    private Animator animator;
     private PlayerController playerController;
 
     public bool CanAttack => canAttack;
@@ -41,7 +41,7 @@ public class PlayerCombat : MonoBehaviour
         attackAction.AddBinding("<Mouse>/leftButton");
         attackAction.AddBinding("<Keyboard>/j");
 
-        playerAnimator = GetComponent<PlayerAnimator>();
+        animator = GetComponent<Animator>();
         playerController = GetComponent<PlayerController>();
     }
 
@@ -72,8 +72,8 @@ public class PlayerCombat : MonoBehaviour
         canAttack = false;
 
         // Trigger animation
-        if (playerAnimator != null)
-            playerAnimator.TriggerAttack();
+        if (animator != null)
+            animator.SetTrigger("Attack");
 
         // Determine attack position (fallback to in front of player if attackPoint not assigned)
         Vector3 attackPos;
