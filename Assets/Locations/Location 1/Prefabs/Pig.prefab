@@ -13,6 +13,9 @@ GameObject:
   - component: {fileID: 5250957134348922787}
   - component: {fileID: 8574390518601331683}
   - component: {fileID: 6014241370693077971}
+  - component: {fileID: 4506172632841907962}
+  - component: {fileID: 8102413978229142262}
+  - component: {fileID: 4962536402602105295}
   m_Layer: 7
   m_Name: Pig
   m_TagString: Untagged
@@ -30,7 +33,7 @@ Transform:
   serializedVersion: 2
   m_LocalRotation: {x: 0, y: 0, z: 0, w: 1}
   m_LocalPosition: {x: 4.87, y: 0.6, z: 0}
-  m_LocalScale: {x: 2, y: 2, z: 1}
+  m_LocalScale: {x: 1.45, y: 1.45, z: 1}
   m_ConstrainProportionsScale: 0
   m_Children: []
   m_Father: {fileID: 0}
@@ -190,3 +193,78 @@ Animator:
   m_AllowConstantClipSamplingOptimization: 1
   m_KeepAnimatorStateOnDisable: 0
   m_WriteDefaultValuesOnDisable: 0
+--- !u!114 &4506172632841907962
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 4486502807895074428}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 16466926d5963c9429102dbf4cd7392a, type: 3}
+  m_Name: 
+  m_EditorClassIdentifier: Assembly-CSharp::Health
+  maxHealth: 3
+  invincibilityDuration: 1
+  flashOnDamage: 1
+  damageFlashColor: {r: 1, g: 0, b: 0, a: 1}
+  destroyOnDeath: 0
+  destroyDelay: 0.5
+  OnHealthChanged:
+    m_PersistentCalls:
+      m_Calls: []
+  OnDamaged:
+    m_PersistentCalls:
+      m_Calls: []
+  OnDied:
+    m_PersistentCalls:
+      m_Calls: []
+--- !u!114 &8102413978229142262
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 4486502807895074428}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 298f4bf849835ab42a699acaccf9a4f8, type: 3}
+  m_Name: 
+  m_EditorClassIdentifier: Assembly-CSharp::EnemyAnimator
+--- !u!114 &4962536402602105295
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 4486502807895074428}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: b2a7cbf24fe21a94bab08a2739d9ef7a, type: 3}
+  m_Name: 
+  m_EditorClassIdentifier: Assembly-CSharp::EnemyAI
+  archetype: 0
+  projectileSprite: {fileID: 0}
+  projectileColor: {r: 1, g: 0.45, b: 0.1, a: 1}
+  projectileSpeed: 8
+  projectileGravity: 0.6
+  moveSpeed: 2.2
+  contactDamage: 1
+  patrolPoints: []
+  waitTimeAtPoint: 1
+  autoPatrolIfNoPoints: 1
+  autoPatrolDistance: 2.5
+  detectionRange: 7
+  attackRange: 1.4
+  losePlayerRange: 10
+  playerLayer:
+    serializedVersion: 2
+    m_Bits: 0
+  attackCooldown: 1.1
+  attackWindup: 0.32
+  attackPoint: {fileID: 0}
+  attackHitRange: 0.55
+  playerKnockbackForce: 6
+  hitStunDuration: 0.35
+  postStunAttackDelay: 0.25

@@ -6,6 +6,9 @@ EditorBuildSettings:
   serializedVersion: 2
   m_Scenes:
   - enabled: 1
+    path: Assets/Scenes/MainMenu.unity
+    guid: b9e6c54054d17c148bd76a47f2e4e10e
+  - enabled: 1
     path: Assets/Scenes/Entry.unity
     guid: 8c9cfa26abfee488c85f1582747f6a02
   - enabled: 1
@@ -23,5 +26,50 @@ EditorBuildSettings:
   - enabled: 1
     path: Assets/Scenes/Location1/Level1_5.unity
     guid: e39586099df24b829a4baf8f87eba1ec
+  - enabled: 1
+    path: Assets/Scenes/Location2/Level2_1.unity
+    guid: ff97dbe290d4f5847b220b16d4b48a9a
+  - enabled: 1
+    path: Assets/Scenes/Location2/Level2_2.unity
+    guid: f805a965417e23a49862ac12fec75b8d
+  - enabled: 1
+    path: Assets/Scenes/Location2/Level2_3.unity
+    guid: fb2ab804a3ad986449a1fee7ab0bc176
+  - enabled: 1
+    path: Assets/Scenes/Location2/Level2_4.unity
+    guid: 455c0f70b7d005e4aad2b2b7045c3f50
+  - enabled: 1
+    path: Assets/Scenes/Location2/Level2_5.unity
+    guid: 0552cade727e3d149a0896cfd580782a
+  - enabled: 1
+    path: Assets/Scenes/Location3/Level3_1.unity
+    guid: 90ef418f00fe062438848017106bb549
+  - enabled: 1
+    path: Assets/Scenes/Location3/Level3_2.unity
+    guid: 203f63ee832fe8f429ffbd2ba34a6383
+  - enabled: 1
+    path: Assets/Scenes/Location3/Level3_3.unity
+    guid: 9e73f40edfd0f134086a8b0b375989f0
+  - enabled: 1
+    path: Assets/Scenes/Location3/Level3_4.unity
+    guid: 9f038d7e8f52ec3489897b4a8b62b62b
+  - enabled: 1
+    path: Assets/Scenes/Location3/Level3_5.unity
+    guid: c5562ea2d7c9f554691dd20440b0e312
+  - enabled: 1
+    path: Assets/Scenes/Location4/Level4_1.unity
+    guid: 074d722b114f1c145882e1bb7fbe2982
+  - enabled: 1
+    path: Assets/Scenes/Location4/Level4_2.unity
+    guid: bc0d2e35337ae524b80f943df79b0a70
+  - enabled: 1
+    path: Assets/Scenes/Location4/Level4_3.unity
+    guid: 22ac1ea1031dc47419dbcc39c0479b9a
+  - enabled: 1
+    path: Assets/Scenes/Location4/Level4_4.unity
+    guid: 1e04173c42074734598529a5fc82a7df
+  - enabled: 1
+    path: Assets/Scenes/Location4/Level4_5.unity
+    guid: f90ab7cb34d265540a0d8c5a37dd5021
   m_configObjects:
     com.unity.input.settings.actions: {fileID: -944628639613478452, guid: 2bcd2660ca9b64942af0de543d8d7100, type: 3}

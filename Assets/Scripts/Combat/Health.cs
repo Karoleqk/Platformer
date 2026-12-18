@@ -77,11 +77,44 @@ public class Health : MonoBehaviour
     /// <summary>
     /// Heal this entity by the given amount (capped at maxHealth).
     /// </summary>
+    /// <summary>
+    /// Instantly kills this entity, bypassing invincibility frames (used by KillZone / abyss).
+    /// </summary>
+    public void KillInstant()
+    {
+        if (!IsAlive) return;
+        isInvincible = false;
+        currentHealth = 0;
+        OnHealthChanged?.Invoke(currentHealth, maxHealth);
+        OnDied?.Invoke();
+        if (destroyOnDeath)
+            Destroy(gameObject, destroyDelay);
+    }
+
     public void Heal(int amount)
     {
         if (!IsAlive) return;
 
         currentHealth = Mathf.Min(maxHealth, currentHealth + amount);
+        OnHealthChanged?.Invoke(currentHealth, maxHealth);
+    }
+
+    /// <summary>
+    /// Increases maximum health (e.g. from Heart Container pickup).
+    /// </summary>
+    public void IncreaseMaxHealth(int amount, bool healAdded = true)
+    {
+        maxHealth += amount;
+        if (healAdded)
+            currentHealth = Mathf.Min(maxHealth, currentHealth + amount);
+        OnHealthChanged?.Invoke(currentHealth, maxHealth);
+    }
+
+    public void SetMaxHealth(int newMax, bool refill = true)
+    {
+        maxHealth = Mathf.Max(1, newMax);
+        if (refill) currentHealth = maxHealth;
+        else currentHealth = Mathf.Min(currentHealth, maxHealth);
         OnHealthChanged?.Invoke(currentHealth, maxHealth);
     }
 

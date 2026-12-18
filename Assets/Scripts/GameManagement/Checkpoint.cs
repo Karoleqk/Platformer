@@ -138,10 +138,16 @@ public class Checkpoint : MonoBehaviour
         }
 
         // UI notification
-        if (HealthUI.Instance != null)
+        if (GameHUD.Instance != null)
+        {
+            GameHUD.Instance.ShowNotification("CHECKPOINT ZAPISANY!", 2.5f);
+        }
+        else if (HealthUI.Instance != null)
         {
             HealthUI.Instance.ShowNotification("CHECKPOINT REACHED!");
         }
+
+        HitEffect.SpawnBurst(transform.position, new Color(0.3f, 1f, 0.55f), 8, 3.5f, 0.4f);
 
         Debug.Log($"Checkpoint activated at {transform.position}");
     }
@@ -161,7 +167,7 @@ public class Checkpoint : MonoBehaviour
             glowObject.SetActive(active);
     }
 
-    private void OnDrawGizmos()
+    private void OnDrawGizmosSelected()
     {
         Gizmos.color = isActivated ? Color.green : new Color(1f, 1f, 0f, 0.5f);
         Gizmos.DrawWireCube(transform.position, new Vector3(0.8f, 1.2f, 0f));

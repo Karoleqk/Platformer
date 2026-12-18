@@ -133,8 +133,10 @@ public class FallingObject : MonoBehaviour
         }
 
         // Hit something - stop or respawn
+        isFalling = false;
         if (respawns)
         {
+            CancelInvoke(nameof(Respawn));
             Invoke(nameof(Respawn), respawnDelay);
         }
         else
