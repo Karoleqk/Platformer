@@ -114,7 +114,8 @@ public class HealthUI : MonoBehaviour
 
     private void OnGUI()
     {
-        if (!showOnGUI || playerHealth == null) return;
+        // Hide fallback OnGUI when the full Canvas/UGUI GameHUD is active
+        if (!showOnGUI || playerHealth == null || GameHUD.Instance != null) return;
 
         int current = playerHealth.CurrentHealth;
         int max = playerHealth.MaxHealth;

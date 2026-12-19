@@ -106,13 +106,6 @@ public class PlayerAnimator : MonoBehaviour
 
     private bool IsGrounded()
     {
-        if (controller.groundCheck == null) return false;
-
-        RaycastHit2D hit = Physics2D.Raycast(
-            controller.groundCheck.position,
-            Vector2.down,
-            0.15f
-        );
-        return hit.collider != null;
+        return controller != null && controller.IsGrounded;
     }
 }

@@ -2,12 +2,21 @@ using System.Collections;
 using UnityEngine;
 
 /// <summary>
-/// Enemy AI with state machine: Idle -> Patrol -> Chase -> Attack -> Dead.
-/// Also deals contact damage to the player on collision.
+/// Ground enemy AI with state machine: Idle -> Patrol -> Chase -> Attack -> Hurt -> Dead.
+/// Supports 3 distinct ground archetypes: Melee, Charger (dash lunge), and Ranged (throws projectiles).
+/// Registers with EnemyTracker so LevelEnd doors open when all enemies are defeated.
 /// </summary>
 public class EnemyAI : MonoBehaviour
 {
     public enum EnemyState { Idle, Patrol, Chase, Attack, Hurt, Dead }
+    public enum EnemyArchetype { Melee, Charger, Ranged }
+
+    [Header("Archetype")]
+    [SerializeField] private EnemyArchetype archetype = EnemyArchetype.Melee;
+    [SerializeField] private Sprite projectileSprite;
+    [SerializeField] private Color projectileColor = new Color(1f, 0.45f, 0.1f);
+    [SerializeField] private float projectileSpeed = 8f;
+    [SerializeField] private float projectileGravity = 0.6f;
 
     [Header("General")]
     [SerializeField] private float moveSpeed = 2f;
@@ -16,26 +25,24 @@ public class EnemyAI : MonoBehaviour
     [Header("Patrol")]
     [SerializeField] private Transform[] patrolPoints;
     [SerializeField] private float waitTimeAtPoint = 1f;
-    [Tooltip("If no Patrol Points are assigned, automatically patrol left and right of spawn point")]
     [SerializeField] private bool autoPatrolIfNoPoints = true;
     [SerializeField] private float autoPatrolDistance = 3f;
 
     [Header("Detection")]
     [SerializeField] private float detectionRange = 7f;
     [SerializeField] private float attackRange = 1.4f;
-    [SerializeField] private float losePlayerRange = 9f;
+    [SerializeField] private float losePlayerRange = 10f;
     [SerializeField] private LayerMask playerLayer;
 
     [Header("Attack")]
-    [SerializeField] private float attackCooldown = 1f;
+    [SerializeField] private float attackCooldown = 1.15f;
+    [SerializeField] private float attackWindup = 0.32f;
     [SerializeField] private Transform attackPoint;
-    [SerializeField] private float attackHitRange = 0.5f;
-    [SerializeField] private float playerKnockbackForce = 5f;
+    [SerializeField] private float attackHitRange = 0.65f;
+    [SerializeField] private float playerKnockbackForce = 5.5f;
 
-    [Header("Hurt & Stun (Ogłuszenie po otrzymaniu ciosu)")]
-    [Tooltip("How long the enemy is stunned and cannot move or attack after getting hit")]
-    [SerializeField] private float hitStunDuration = 0.4f;
-    [Tooltip("Additional delay before enemy can attack again after recovering from stun")]
+    [Header("Hurt & Stun")]
+    [SerializeField] private float hitStunDuration = 0.35f;
     [SerializeField] private float postStunAttackDelay = 0.25f;
 
     private EnemyState currentState = EnemyState.Idle;
@@ -48,11 +55,16 @@ public class EnemyAI : MonoBehaviour
     private bool isWaiting = false;
     private bool canAttack = true;
     private bool isStunned = false;
+    private bool isWindingUp = false;
+    private SpriteRenderer spriteRenderer;
+    private Color baseColor = Color.white;
 
     private Vector2 spawnPosition;
     private int autoPatrolDirection = 1;
+    private string enemyId = "";
 
     public EnemyState CurrentState => currentState;
+    public EnemyArchetype Archetype => archetype;
 
     private void Awake()
     {
@@ -61,19 +73,31 @@ public class EnemyAI : MonoBehaviour
         enemyAnimator = GetComponent<EnemyAnimator>();
         if (enemyAnimator == null)
             enemyAnimator = gameObject.AddComponent<EnemyAnimator>();
+        spriteRenderer = GetComponentInChildren<SpriteRenderer>();
+        if (spriteRenderer != null) baseColor = spriteRenderer.color;
         spawnPosition = transform.position;
     }
 
     private void Start()
     {
-        // Subscribe to health events
+        string scene = UnityEngine.SceneManagement.SceneManager.GetActiveScene().name;
+        enemyId = $"{scene}_{gameObject.name}_{Mathf.RoundToInt(spawnPosition.x * 2f)}_{Mathf.RoundToInt(spawnPosition.y * 2f)}";
+
+        // Do not respawn enemies that were already defeated before the active checkpoint!
+        if (GameManager.Instance != null && GameManager.Instance.IsEnemyDefeated(enemyId))
+        {
+            Destroy(gameObject);
+            return;
+        }
+
         if (health != null)
         {
             health.OnDamaged.AddListener(OnHurt);
             health.OnDied.AddListener(OnDeath);
         }
 
-        // Find the player
+        EnemyTracker.Register(gameObject);
+
         Player playerObj = FindAnyObjectByType<Player>();
         if (playerObj != null)
             player = playerObj.transform;
@@ -82,18 +106,46 @@ public class EnemyAI : MonoBehaviour
         currentState = hasPatrol ? EnemyState.Patrol : EnemyState.Idle;
     }
 
+    private void OnDestroy()
+    {
+        EnemyTracker.Unregister(gameObject);
+    }
+
+    public void Configure(EnemyArchetype type, float speed, int damage, float detectRange, float atkRange, float patrolDist = 3f, Sprite projSprite = null, Color? projColor = null)
+    {
+        archetype = type;
+        moveSpeed = speed;
+        contactDamage = damage;
+        detectionRange = detectRange;
+        // Keep melee attack ranges tight to match visible sprites (no phantom hits!)
+        attackRange = type == EnemyArchetype.Ranged
+            ? atkRange
+            : (type == EnemyArchetype.Charger ? Mathf.Min(atkRange, 1.65f) : Mathf.Min(atkRange, 1.25f));
+        losePlayerRange = Mathf.Max(detectRange + 3f, 9f);
+        autoPatrolDistance = patrolDist;
+        if (projSprite != null) projectileSprite = projSprite;
+        if (projColor.HasValue) projectileColor = projColor.Value;
+    }
+
     private void Update()
     {
         if (currentState == EnemyState.Dead) return;
+        if (GameManager.Instance != null && GameManager.Instance.IsPaused) return;
 
-        // While in Hurt / Stun state, do not run movement logic so physics knockback pushes enemy freely
+        // Safety net: if knocked far below the map (outside KillZone), die cleanly so LevelEnd never soft-locks
+        if (transform.position.y < -25f)
+        {
+            if (health != null && health.IsAlive) health.KillInstant();
+            else OnDeath();
+            return;
+        }
+
         if (currentState == EnemyState.Hurt)
         {
             UpdateAnimator();
             return;
         }
 
-        // Re-acquire player reference if lost (e.g. after scene reload)
         if (player == null)
         {
             Player playerObj = FindAnyObjectByType<Player>();
@@ -102,31 +154,19 @@ public class EnemyAI : MonoBehaviour
 
         switch (currentState)
         {
-            case EnemyState.Idle:
-                HandleIdle();
-                break;
-            case EnemyState.Patrol:
-                HandlePatrol();
-                break;
-            case EnemyState.Chase:
-                HandleChase();
-                break;
-            case EnemyState.Attack:
-                HandleAttack();
-                break;
+            case EnemyState.Idle: HandleIdle(); break;
+            case EnemyState.Patrol: HandlePatrol(); break;
+            case EnemyState.Chase: HandleChase(); break;
+            case EnemyState.Attack: HandleAttack(); break;
         }
 
         UpdateAnimator();
     }
 
-    // ─── STATE HANDLERS ───────────────────────────────────────────
-
     private void HandleIdle()
     {
         rb.linearVelocity = new Vector2(0, rb.linearVelocity.y);
-
-        if (IsPlayerDetected())
-            currentState = EnemyState.Chase;
+        if (IsPlayerDetected()) currentState = EnemyState.Chase;
     }
 
     private void HandlePatrol()
@@ -140,7 +180,6 @@ public class EnemyAI : MonoBehaviour
 
         if (isWaiting) return;
 
-        // Mode 1: Explicit patrol points assigned
         if (patrolPoints != null && patrolPoints.Length > 0)
         {
             Transform target = patrolPoints[currentPatrolIndex];
@@ -151,11 +190,8 @@ public class EnemyAI : MonoBehaviour
             rb.linearVelocity = new Vector2(direction.x * moveSpeed, rb.linearVelocity.y);
 
             if (Vector2.Distance(transform.position, target.position) < 0.3f)
-            {
                 StartCoroutine(WaitAtPatrolPoint());
-            }
         }
-        // Mode 2: Auto patrol left & right of spawn position
         else if (autoPatrolIfNoPoints)
         {
             float targetX = spawnPosition.x + (autoPatrolDirection * autoPatrolDistance);
@@ -183,15 +219,12 @@ public class EnemyAI : MonoBehaviour
         }
 
         float distToPlayer = Vector2.Distance(transform.position, player.position);
-
-        // Lost the player
         if (distToPlayer > losePlayerRange)
         {
             ReturnToPassiveState();
             return;
         }
 
-        // Close enough to attack
         if (distToPlayer <= attackRange)
         {
             currentState = EnemyState.Attack;
@@ -199,10 +232,10 @@ public class EnemyAI : MonoBehaviour
             return;
         }
 
-        // Move toward player
         Vector2 direction = (player.position - transform.position).normalized;
         FaceDirection(direction.x);
-        rb.linearVelocity = new Vector2(direction.x * moveSpeed, rb.linearVelocity.y);
+        float chaseMult = archetype == EnemyArchetype.Charger ? 1.55f : 1.1f;
+        rb.linearVelocity = new Vector2(Mathf.Sign(direction.x) * moveSpeed * chaseMult, rb.linearVelocity.y);
     }
 
     private void HandleAttack()
@@ -218,48 +251,67 @@ public class EnemyAI : MonoBehaviour
         float distToPlayer = Vector2.Distance(transform.position, player.position);
         FaceDirection((player.position - transform.position).normalized.x);
 
-        // Player moved out of attack range
-        if (distToPlayer > attackRange * 1.3f)
+        if (distToPlayer > attackRange * 1.35f)
         {
             currentState = EnemyState.Chase;
             return;
         }
 
-        if (canAttack)
+        if (canAttack && !isWindingUp)
         {
-            PerformAttack();
+            StartCoroutine(WindupAndAttackCoroutine());
         }
     }
 
-    // ─── ACTIONS ──────────────────────────────────────────────────
+    private IEnumerator WindupAndAttackCoroutine()
+    {
+        canAttack = false;
+        isWindingUp = true;
+
+        // Fair readable telegraph before dealing damage (interruptible if player hits first!)
+        if (archetype != EnemyArchetype.Ranged && attackWindup > 0f)
+        {
+            rb.linearVelocity = new Vector2(0f, rb.linearVelocity.y);
+            if (spriteRenderer != null) spriteRenderer.color = new Color(1f, 0.92f, 0.45f);
+            yield return new WaitForSeconds(attackWindup);
+            if (spriteRenderer != null) spriteRenderer.color = baseColor;
+        }
+
+        isWindingUp = false;
+
+        // Abort if player stunned or killed the enemy during wind-up!
+        if (currentState == EnemyState.Dead || currentState == EnemyState.Hurt || isStunned)
+        {
+            StartCoroutine(AttackCooldownCoroutine());
+            yield break;
+        }
+
+        PerformAttack();
+    }
 
     private void PerformAttack()
     {
-        canAttack = false;
+        if (enemyAnimator != null) enemyAnimator.TriggerAttack();
 
-        if (enemyAnimator != null)
-            enemyAnimator.TriggerAttack();
-
-        // Small forward lunge during attack
-        rb.linearVelocity = new Vector2(transform.right.x * (moveSpeed * 0.7f), rb.linearVelocity.y);
-
-        // Determine hitbox position & radius (in front of enemy if attackPoint is not set)
-        Vector3 hitPosition;
-        float hitRadius;
-
-        if (attackPoint != null)
+        if (archetype == EnemyArchetype.Ranged)
         {
-            hitPosition = attackPoint.position;
-            hitRadius = attackHitRange;
-        }
-        else
-        {
-            // Place hitbox in front of enemy based on facing direction
-            hitPosition = transform.position + transform.right * (attackRange * 0.7f);
-            hitRadius = Mathf.Max(attackHitRange, attackRange * 0.8f);
+            float dirX = player != null ? Mathf.Sign(player.position.x - transform.position.x) : transform.right.x;
+            Vector3 spawnPos = transform.position + new Vector3(dirX * 0.55f, 0.25f, 0f);
+            Vector2 vel = new Vector2(dirX * projectileSpeed, projectileGravity > 0.05f ? 3.2f : 0f);
+            EnemyProjectile.Spawn(spawnPos, vel, contactDamage, projectileColor, projectileSprite, projectileGravity);
+            StartCoroutine(AttackCooldownCoroutine());
+            return;
         }
 
-        // Layer mask check with fallback
+        // Melee or Charger lunge
+        float lungeSpeed = archetype == EnemyArchetype.Charger ? moveSpeed * 2.2f : moveSpeed * 0.75f;
+        rb.linearVelocity = new Vector2(transform.right.x * lungeSpeed, archetype == EnemyArchetype.Charger ? 2.2f : rb.linearVelocity.y);
+
+        Vector3 hitPosition = attackPoint != null
+            ? attackPoint.position
+            : (transform.position + transform.right * (attackRange * 0.58f));
+        float hitRadius = attackPoint != null ? attackHitRange : Mathf.Min(0.8f, attackRange * 0.62f);
+
         LayerMask mask = playerLayer.value != 0 ? playerLayer : (LayerMask)(~0);
         Collider2D[] hitColliders = Physics2D.OverlapCircleAll(hitPosition, hitRadius, mask);
 
@@ -267,17 +319,13 @@ public class EnemyAI : MonoBehaviour
         {
             Player playerComp = hitCol.GetComponent<Player>();
             if (playerComp == null) playerComp = hitCol.GetComponentInParent<Player>();
+            if (playerComp == null) continue;
 
-            if (playerComp != null)
+            Health playerHealth = playerComp.GetComponent<Health>();
+            if (playerHealth != null && !playerHealth.IsInvincible)
             {
-                Health playerHealth = hitCol.GetComponent<Health>();
-                if (playerHealth == null) playerHealth = hitCol.GetComponentInParent<Health>();
-
-                if (playerHealth != null)
-                {
-                    playerHealth.TakeDamage(contactDamage);
-                    ApplyKnockback(hitCol);
-                }
+                playerHealth.TakeDamage(contactDamage);
+                ApplyKnockback(hitCol);
             }
         }
 
@@ -286,32 +334,20 @@ public class EnemyAI : MonoBehaviour
 
     private void ApplyKnockback(Collider2D target)
     {
-        // If target is player, use PlayerController.ApplyKnockback which handles hurt stun & direction
         PlayerController playerCtrl = target.GetComponent<PlayerController>();
         if (playerCtrl == null) playerCtrl = target.GetComponentInParent<PlayerController>();
-
         if (playerCtrl != null)
         {
             playerCtrl.ApplyKnockback(transform.position, playerKnockbackForce);
-            return;
-        }
-
-        // Generic fallback for any other entity
-        Rigidbody2D targetRb = target.GetComponent<Rigidbody2D>();
-        if (targetRb == null) targetRb = target.GetComponentInParent<Rigidbody2D>();
-
-        if (targetRb != null)
-        {
-            Vector2 knockbackDir = (target.transform.position - transform.position).normalized;
-            if (knockbackDir == Vector2.zero) knockbackDir = transform.right;
-            targetRb.AddForce(knockbackDir * playerKnockbackForce, ForceMode2D.Impulse);
         }
     }
 
     private void OnHurt()
     {
         if (currentState == EnemyState.Dead) return;
-
+        isWindingUp = false;
+        if (spriteRenderer != null) spriteRenderer.color = baseColor;
+        StopCoroutine(nameof(WindupAndAttackCoroutine));
         StopCoroutine(nameof(HitStunCoroutine));
         StartCoroutine(HitStunCoroutine());
     }
@@ -322,17 +358,13 @@ public class EnemyAI : MonoBehaviour
         isStunned = true;
         canAttack = false;
 
-        if (enemyAnimator != null)
-            enemyAnimator.TriggerHurt();
+        if (enemyAnimator != null) enemyAnimator.TriggerHurt();
 
-        // Stunned: enemy slides back from knockback, cannot move or attack
         yield return new WaitForSeconds(hitStunDuration);
 
         isStunned = false;
-        if (enemyAnimator != null)
-            enemyAnimator.ClearHurt();
+        if (enemyAnimator != null) enemyAnimator.ClearHurt();
 
-        // Brief delay before the enemy can initiate another attack
         yield return new WaitForSeconds(postStunAttackDelay);
         canAttack = true;
 
@@ -343,60 +375,43 @@ public class EnemyAI : MonoBehaviour
     private void OnDeath()
     {
         currentState = EnemyState.Dead;
+        EnemyTracker.Unregister(gameObject);
+        GameManager.Instance?.MarkEnemyDefeated(enemyId);
+
+        int xpReward = archetype == EnemyArchetype.Ranged ? 40 : (archetype == EnemyArchetype.Charger ? 35 : 28);
+        GameManager.Instance?.AddXP(xpReward);
+
         rb.linearVelocity = Vector2.zero;
+        if (enemyAnimator != null) enemyAnimator.TriggerDeath();
+        HitEffect.SpawnBurst(transform.position, new Color(1f, 0.55f, 0.2f), 10, 4.5f, 0.4f);
 
-        if (enemyAnimator != null)
-            enemyAnimator.TriggerDeath();
-
-        // Disable physics
         Collider2D col = GetComponent<Collider2D>();
         if (col != null) col.enabled = false;
-
         rb.bodyType = RigidbodyType2D.Static;
 
-        // Destroy after delay (gives time for death animation)
-        Destroy(gameObject, 1.5f);
+        Destroy(gameObject, 0.9f);
     }
 
-    // ─── CONTACT DAMAGE ───────────────────────────────────────────
-
-    private void OnCollisionEnter2D(Collision2D collision)
-    {
-        HandleContactDamage(collision);
-    }
-
-    private void OnCollisionStay2D(Collision2D collision)
-    {
-        HandleContactDamage(collision);
-    }
+    private void OnCollisionEnter2D(Collision2D collision) => HandleContactDamage(collision);
+    private void OnCollisionStay2D(Collision2D collision) => HandleContactDamage(collision);
 
     private void HandleContactDamage(Collision2D collision)
     {
         if (currentState == EnemyState.Dead || isStunned) return;
 
-        // Deal contact damage to the player
         Player playerComp = collision.gameObject.GetComponent<Player>();
         if (playerComp == null) playerComp = collision.gameObject.GetComponentInParent<Player>();
+        if (playerComp == null) return;
 
-        if (playerComp != null)
+        Health playerHealth = playerComp.GetComponent<Health>();
+        if (playerHealth != null && !playerHealth.IsInvincible)
         {
-            Health playerHealth = collision.gameObject.GetComponent<Health>();
-            if (playerHealth == null) playerHealth = collision.gameObject.GetComponentInParent<Health>();
-
-            if (playerHealth != null)
-            {
-                playerHealth.TakeDamage(contactDamage);
-                ApplyKnockback(collision.collider);
-            }
+            playerHealth.TakeDamage(contactDamage);
+            ApplyKnockback(collision.collider);
         }
     }
 
-    // ─── HELPERS ──────────────────────────────────────────────────
-
-    private bool IsPlayerDetected()
-    {
-        return player != null && Vector2.Distance(transform.position, player.position) <= detectionRange;
-    }
+    private bool IsPlayerDetected() => player != null && Vector2.Distance(transform.position, player.position) <= detectionRange;
 
     private void ReturnToPassiveState()
     {
@@ -406,16 +421,13 @@ public class EnemyAI : MonoBehaviour
 
     private void FaceDirection(float dirX)
     {
-        if (dirX < 0)
-            transform.rotation = Quaternion.Euler(0, 180, 0);
-        else if (dirX > 0)
-            transform.rotation = Quaternion.Euler(0, 0, 0);
+        if (dirX < -0.01f) transform.rotation = Quaternion.Euler(0, 180, 0);
+        else if (dirX > 0.01f) transform.rotation = Quaternion.Euler(0, 0, 0);
     }
 
     private void UpdateAnimator()
     {
-        if (enemyAnimator != null)
-            enemyAnimator.UpdateMovement();
+        if (enemyAnimator != null) enemyAnimator.UpdateMovement();
     }
 
     private IEnumerator WaitAtPatrolPoint()
@@ -442,42 +454,11 @@ public class EnemyAI : MonoBehaviour
         canAttack = true;
     }
 
-    // ─── GIZMOS ───────────────────────────────────────────────────
-
     private void OnDrawGizmosSelected()
     {
-        // Detection range (yellow)
         Gizmos.color = Color.yellow;
         Gizmos.DrawWireSphere(transform.position, detectionRange);
-
-        // Attack range (red)
         Gizmos.color = Color.red;
         Gizmos.DrawWireSphere(transform.position, attackRange);
-
-        // Lose player range (transparent red)
-        Gizmos.color = new Color(1, 0, 0, 0.3f);
-        Gizmos.DrawWireSphere(transform.position, losePlayerRange);
-
-        // Attack hitbox
-        Vector3 gizmoHitPos = attackPoint != null ? attackPoint.position : (transform.position + transform.right * (attackRange * 0.7f));
-        float gizmoHitRadius = attackPoint != null ? attackHitRange : Mathf.Max(attackHitRange, attackRange * 0.8f);
-        Gizmos.color = Color.magenta;
-        Gizmos.DrawWireSphere(gizmoHitPos, gizmoHitRadius);
-
-        // Patrol path
-        if (patrolPoints != null && patrolPoints.Length > 1)
-        {
-            Gizmos.color = Color.cyan;
-            for (int i = 0; i < patrolPoints.Length; i++)
-            {
-                if (patrolPoints[i] == null) continue;
-
-                Gizmos.DrawSphere(patrolPoints[i].position, 0.15f);
-
-                int next = (i + 1) % patrolPoints.Length;
-                if (patrolPoints[next] != null)
-                    Gizmos.DrawLine(patrolPoints[i].position, patrolPoints[next].position);
-            }
-        }
     }
 }
